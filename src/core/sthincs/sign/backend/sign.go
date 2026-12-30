@@ -670,6 +670,9 @@ func (sm *STHINCSManager) verifyTransactionAuth(
 	merkleRootHash, commitment, proof []byte,
 	checkReplay, storeEvidence bool,
 ) error {
+	if isReservedOwnershipAuth(timestamp, nonce, message) {
+		return errors.New("reserved SPIF ownership-proof domain is not valid transaction authorization")
+	}
 	if sm.parameters == nil || sm.parameters.Params == nil {
 		return errors.New("STHINCSParameters are not initialized")
 	}
@@ -850,6 +853,22 @@ func buildMessageWithTimestampAndNonce(timestamp, nonce, message []byte) []byte 
 	return out
 }
 
+func isReservedOwnershipAuth(timestamp, nonce, message []byte) bool {
+	const prefixLength = len(common.SPIFOwnershipSignedPrefix)
+	first := make([]byte, 0, prefixLength)
+	for _, part := range [][]byte{timestamp, nonce, message} {
+		remaining := prefixLength - len(first)
+		if remaining <= 0 {
+			break
+		}
+		if len(part) > remaining {
+			part = part[:remaining]
+		}
+		first = append(first, part...)
+	}
+	return len(first) == prefixLength && common.IsSPIFOwnershipSignedMessage(first)
+}
+
 // buildSigParts splits sigBytes into 5 Merkle leaves, prepending commitment to
 // leaf[0] and setting leaf[4] = CommitmentLeaf(commitment).
 //
@@ -1006,6 +1025,9 @@ func (sm *STHINCSManager) SignMessage(
 	// Build the payload that will be signed: timestamp || nonce || message
 	// This ensures each signature is unique and temporally bound.
 	messageWithTimestampAndNonce := buildMessageWithTimestampAndNonce(timestamp, nonce, message)
+	if common.IsSPIFOwnershipSignedMessage(messageWithTimestampAndNonce) {
+		return nil, nil, nil, nil, nil, errors.New("reserved SPIF ownership-proof domain cannot be used for a transaction signature")
+	}
 
 	p := sm.parameters.Params
 
@@ -1140,6 +1162,9 @@ func (sm *STHINCSManager) verifySignatureDetail(
 	commitment []byte,
 	storeEvidence bool,
 ) (bool, string) {
+	if isReservedOwnershipAuth(timestamp, nonce, message) {
+		return false, "reserved SPIF ownership-proof domain is not valid transaction authorization"
+	}
 
 	if sm.parameters == nil || sm.parameters.Params == nil {
 		return false, "STHINCSParameters are not initialized"
@@ -1222,6 +1247,9 @@ func (sm *STHINCSManager) verifySignatureCore(
 	merkleRoot *hashtree.HashTreeNode,
 	commitment []byte,
 ) bool {
+	if isReservedOwnershipAuth(timestamp, nonce, message) {
+		return false
+	}
 	sigBytes, err := sig.SerializeSignature()
 	if err != nil {
 		return false
@@ -1292,6 +1320,9 @@ func (sm *STHINCSManager) VerifySignature(
 	storeEvidence bool,
 ) bool {
 
+	if isReservedOwnershipAuth(timestamp, nonce, message) {
+		return false
+	}
 	if sm.parameters == nil || sm.parameters.Params == nil {
 		return false
 	}

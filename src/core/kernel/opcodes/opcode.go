@@ -205,6 +205,12 @@ func SetSphincsVerifier(
 		}
 
 		// Full-node path (Charlie): real SPHINCS+ verification.
+		// Ownership challenge bytes are valid only through the dedicated proof
+		// verifier, never through transaction/general-purpose opcode verification.
+		if common.IsSPIFOwnershipSignedMessage(message) {
+			logger.Warn("OP_CHECK_SPHINCS: ownership-proof domain rejected on transaction/general signature path")
+			return false
+		}
 		// Deserialize the public key from raw bytes.
 		pk, err := deserializePK(publicKey)
 		if err != nil {

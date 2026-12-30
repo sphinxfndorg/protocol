@@ -5,6 +5,7 @@ package multisig
 
 import (
 	"fmt"
+	"github.com/sphinxfndorg/protocol/src/common"
 	"sync"
 
 	params "github.com/sphinxfndorg/protocol/src/core/sthincs/config"
@@ -68,6 +69,9 @@ func VerifyThreshold(msg []byte, w MultiSigWitness, currentHeight uint64) bool {
 		}
 		sig, err := sthincs.DeserializeSignature(sp.Params, sigBytes)
 		if err != nil {
+			continue
+		}
+		if common.IsSPIFOwnershipSignedMessage(msg) {
 			continue
 		}
 		if !sthincs.Spx_verify(sp.Params, msg, sig, pk) {

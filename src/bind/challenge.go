@@ -37,6 +37,7 @@ import (
 	"net"
 	"strconv"
 
+	"github.com/sphinxfndorg/protocol/src/common"
 	"github.com/sphinxfndorg/protocol/src/consensus"
 	"github.com/sphinxfndorg/protocol/src/crypto/STHINCS/parameters"
 	"github.com/sphinxfndorg/protocol/src/crypto/STHINCS/sthincs"
@@ -202,6 +203,9 @@ func verifyAndRegisterPeerKey(
 	fullMsg = append(fullMsg, signedMsg.Timestamp...)
 	fullMsg = append(fullMsg, signedMsg.Nonce...)
 	fullMsg = append(fullMsg, signedMsg.Data...)
+	if common.IsSPIFOwnershipSignedMessage(fullMsg) {
+		return fmt.Errorf("ownership-proof domain is not valid for peer challenge signatures")
+	}
 
 	sig, err := sthincs.DeserializeSignature(sthincsParams, signedMsg.Signature)
 	if err != nil {

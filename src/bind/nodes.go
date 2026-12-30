@@ -1151,6 +1151,9 @@ func StartNodeWithOptions(
 		func(b []byte) (interface{}, error) { return sthincs.DeserializePK(sthincsParams, b) },
 		func(b []byte) (interface{}, error) { return sthincs.DeserializeSignature(sthincsParams, b) },
 		func(msg []byte, sig, pk interface{}) bool {
+			if common.IsSPIFOwnershipSignedMessage(msg) {
+				return false
+			}
 			return sthincs.Spx_verify(
 				sthincsParams,
 				msg,

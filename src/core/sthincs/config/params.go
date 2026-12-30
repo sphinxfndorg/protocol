@@ -18,7 +18,7 @@ type STHINCSParameters struct {
 	Params *parameters.Parameters // Now refers to sphinx-core parameters
 }
 
-// NewSTHINCSParameters initializes SPHINCS+ parameters for SHAKE256-128f-robust (LV-3 of NIST claimed).
+// NewSTHINCSParameters initializes the chain's SPHINXHASH-128s-robust parameter set.
 func NewSTHINCSParameters() (*STHINCSParameters, error) {
 	params := parameters.MakeSthincsPlusSPHINXHASH128sRobust(false)
 	if params == nil {

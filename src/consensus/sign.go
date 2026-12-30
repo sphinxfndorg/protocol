@@ -686,6 +686,9 @@ func verifyStandaloneSignedMessage(publicKey, serialized, expectedData []byte) e
 	message = append(message, signed.Timestamp...)
 	message = append(message, signed.Nonce...)
 	message = append(message, signed.Data...)
+	if common.IsSPIFOwnershipSignedMessage(message) {
+		return fmt.Errorf("ownership-proof domain is not valid for consensus signatures")
+	}
 	if !sthincs.Spx_verify(parameters.Params, message, sig, pk) {
 		return fmt.Errorf("SPHINCS+ proof signature is invalid")
 	}

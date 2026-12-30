@@ -8,6 +8,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"github.com/sphinxfndorg/protocol/src/common"
 
 	key "github.com/sphinxfndorg/protocol/src/core/sthincs/key/backend"
 	"github.com/sphinxfndorg/protocol/src/crypto/STHINCS/sthincs"
@@ -104,6 +105,9 @@ func (a *SphincsAuthenticator) Verify(digest, proof []byte) (err error) {
 	sig, err := sthincs.DeserializeSignature(a.km.Params.Params, sigBytes)
 	if err != nil {
 		return err
+	}
+	if common.IsSPIFOwnershipSignedMessage(digest) {
+		return errors.New("ownership-proof domain is not valid for handshake signatures")
 	}
 	if !sthincs.Spx_verify(a.km.Params.Params, digest, sig, pk) {
 		return errors.New("invalid handshake signature")

@@ -6,6 +6,7 @@ package gui
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"image/color"
@@ -26,6 +27,7 @@ import (
 	"github.com/sphinxfndorg/protocol/src/usi/core/sign"
 	usimail "github.com/sphinxfndorg/protocol/src/usi/mail"
 	pubkeydir "github.com/sphinxfndorg/protocol/src/usi/server/server"
+	"github.com/sphinxfndorg/protocol/src/usi/spifproof"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
@@ -59,6 +61,18 @@ func Run() {
 	chainHeader := core.GetSphinxChainHeader()
 	if chainHeader == nil {
 		chainHeader = core.GetMainnetChainHeader()
+	}
+	usiEnvironment := os.Getenv("SPIF_ENVIRONMENT")
+	if usiEnvironment == "" {
+		usiEnvironment = "production"
+	}
+	ownershipSiteDomain, siteErr := spifproof.SiteDomainForEnvironment(usiEnvironment)
+	if siteErr != nil {
+		log.Printf("[USI-GUI] ownership proofs disabled: %v", siteErr)
+		ownershipSiteDomain = ""
+	} else if configuredDomain := os.Getenv("SPIF_SITE_DOMAIN"); configuredDomain != "" && configuredDomain != ownershipSiteDomain {
+		log.Printf("[USI-GUI] ownership proofs disabled: SPIF_SITE_DOMAIN does not match SPIF_ENVIRONMENT")
+		ownershipSiteDomain = ""
 	}
 
 	// Add this line:
@@ -2542,6 +2556,60 @@ func Run() {
 			dialog.ShowInformation("Copied", "Fingerprint copied to clipboard", window)
 		})
 
+		ownershipChallenge := widget.NewMultiLineEntry()
+		ownershipChallenge.SetPlaceHolder("Paste the complete SPHINX:SPIF-OWNERSHIP:V1 challenge from the investor portal")
+		ownershipChallenge.Wrapping = fyne.TextWrapBreak
+		ownershipChallenge.SetMinRowsVisible(5)
+		ownershipChallengeStatus := widget.NewLabel("USI will validate every field and show the site, chain, investor, SPIF address, nonce, and expiry before signing.")
+		signOwnershipChallengeBtn := widget.NewButtonWithIcon("Review and Sign SPIF Ownership Challenge", theme.ConfirmIcon(), func() {
+			if sessionPassphrase == "" {
+				showErrorDialog(errors.New("unlock your USI key before signing an ownership challenge"), window)
+				return
+			}
+			challenge, err := spifproof.ParseChallenge(ownershipChallenge.Text, chainHeader.ChainID, ownershipSiteDomain, time.Now())
+			if err != nil {
+				ownershipChallengeStatus.SetText("Challenge rejected: " + err.Error())
+				return
+			}
+			if publicFingerprint != challenge.Address {
+				ownershipChallengeStatus.SetText("Challenge SPIF address does not match the unlocked USI key.")
+				return
+			}
+			ownershipChallengeStatus.SetText(fmt.Sprintf("Site: %s\nChain ID: %d\nInvestor ID: %s\nSPIF address: %s\nNonce: %s\nExpiry (UTC): %s",
+				challenge.Site, challenge.ChainID, challenge.InvestorID, challenge.Address, challenge.Nonce,
+				time.Unix(challenge.ExpiresAt, 0).UTC().Format(time.RFC3339)))
+			confirmation := fmt.Sprintf("Sign this one-time SPIF ownership proof?\n\nSite: %s\nChain ID: %d\nInvestor ID: %s\nSPIF address: %s\nNonce: %s\nExpires: %s UTC\n\nThis signature proves address ownership only. It is domain-separated and cannot authorize a Sphinx transaction.",
+				challenge.Site, challenge.ChainID, challenge.InvestorID, challenge.Address, challenge.Nonce,
+				time.Unix(challenge.ExpiresAt, 0).UTC().Format("2006-01-02 15:04:05"))
+			dialog.ShowConfirm("Confirm SPIF ownership signature", confirmation, func(confirmed bool) {
+				if !confirmed {
+					return
+				}
+				proof, _, signErr := spifproof.SignOwnershipChallenge(ownershipChallenge.Text, sessionPassphrase, chainHeader.ChainID, ownershipSiteDomain, time.Now())
+				if signErr != nil {
+					showErrorDialog(signErr, window)
+					return
+				}
+				proofJSON, marshalErr := json.MarshalIndent(proof, "", "  ")
+				if marshalErr != nil {
+					showErrorDialog(marshalErr, window)
+					return
+				}
+				proofOutput := widget.NewMultiLineEntry()
+				proofOutput.SetText(string(proofJSON))
+				proofOutput.Wrapping = fyne.TextWrapBreak
+				proofOutput.SetMinRowsVisible(8)
+				proofOutput.Disable()
+				copyProof := widget.NewButtonWithIcon("Copy proof JSON", theme.ContentCopyIcon(), func() {
+					myApp.Clipboard().SetContent(string(proofJSON))
+					dialog.ShowInformation("Copied", "The ownership proof was copied. It contains no private key.", window)
+				})
+				dialog.ShowCustom("SPIF ownership proof ready", "Close", container.NewVBox(
+					widget.NewLabel("Paste this proof into the matching portal challenge. The signature is not a transaction and cannot move funds."),
+					proofOutput, copyProof), window)
+			}, window)
+		})
+
 		makeMetaCard := func(labelText, valueText string, col color.Color) fyne.CanvasObject {
 			lbl := canvas.NewText(strings.ToUpper(labelText), colFaint)
 			lbl.TextSize = 10
@@ -2596,6 +2664,15 @@ func Run() {
 			fpContainer,
 			spacer(8),
 			copyFPBtn,
+			spacer(20),
+			hRule(),
+			spacer(16),
+			sectionLabel("Prove SPIF Ownership for the Investor Portal"),
+			spacer(8),
+			widget.NewLabel("Paste the exact one-time challenge from the portal. USI strictly checks the domain-separated format and the current key address. Review all fields before confirming; the private key never leaves this application."),
+			ownershipChallenge,
+			signOwnershipChallengeBtn,
+			ownershipChallengeStatus,
 			spacer(20),
 			hRule(),
 			spacer(16),

@@ -11,6 +11,7 @@ import (
 	"log"
 	"time"
 
+	"github.com/sphinxfndorg/protocol/src/common"
 	sthincs "github.com/sphinxfndorg/protocol/src/crypto/STHINCS/sthincs"
 	keys "github.com/sphinxfndorg/protocol/src/usi/core/key"
 )
@@ -113,6 +114,23 @@ func Sign(msg []byte, passphrase string) (*Signature, error) {
 // The trusted key MUST come from a local key store or an out-of-band trusted
 // source — never from the same untrusted file that contains the signature.
 func Verify(msg []byte, sig *Signature, trustedPKBytes []byte) (bool, error) {
+	if common.IsSPIFOwnershipSignedMessage(msg) {
+		return false, fmt.Errorf("ownership-proof messages cannot be verified as general-purpose signatures")
+	}
+	return verifySPHINCSSignature(msg, sig, trustedPKBytes)
+}
+
+// VerifyOwnershipProofMessage is reserved for the ownership-proof verifier,
+// which must first strictly parse and validate the one-time challenge. All
+// general-purpose verification entry points reject this domain.
+func VerifyOwnershipProofMessage(msg []byte, sig *Signature, trustedPKBytes []byte) (bool, error) {
+	if !common.IsSPIFOwnershipSignedMessage(msg) {
+		return false, fmt.Errorf("message is not in the SPIF ownership-proof domain")
+	}
+	return verifySPHINCSSignature(msg, sig, trustedPKBytes)
+}
+
+func verifySPHINCSSignature(msg []byte, sig *Signature, trustedPKBytes []byte) (bool, error) {
 	startTime := time.Now()
 	log.Printf("[INFO] Verify: starting verification for message length %d bytes", len(msg))
 

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/sphinxfndorg/protocol/src/common"
 	"math/big"
 
 	"github.com/actuallyachraf/algebra/ff"
@@ -231,6 +232,9 @@ func (sm *SignManager) verifySignature(sig Signature) bool {
 	}
 
 	// FIXED: Use sthincs.Spx_verify
+	if common.IsSPIFOwnershipSignedMessage(sig.Message) {
+		return false
+	}
 	return sthincs.Spx_verify(sm.Params.Params, sig.Message, sig.Signature, sig.PublicKey)
 }
 

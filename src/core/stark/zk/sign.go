@@ -7,6 +7,7 @@ package zk
 import (
 	"encoding/hex"
 	"fmt"
+	"github.com/sphinxfndorg/protocol/src/common"
 
 	params "github.com/sphinxfndorg/protocol/src/core/sthincs/config"
 	key "github.com/sphinxfndorg/protocol/src/core/sthincs/key/backend"
@@ -44,6 +45,9 @@ func (sw *Signer) SignMessage(sphincsParams *params.STHINCSParameters, message [
 // VerifySignature verifies a SPHINCS+ signature for a given message and public key.
 // FIXED: Changed parameter type from *params.SPHINCSParameters to *params.STHINCSParameters
 func (sw *Signer) VerifySignature(sphincsParams *params.STHINCSParameters, message []byte, sig *sthincs.SPHINCS_SIG, pk *sthincs.SPHINCS_PK) (bool, error) {
+	if common.IsSPIFOwnershipSignedMessage(message) {
+		return false, fmt.Errorf("ownership-proof domain is not valid for this signature path")
+	}
 	// FIXED: Use sthincs.Spx_verify
 	valid := sthincs.Spx_verify(sphincsParams.Params, message, sig, pk)
 	return valid, nil
